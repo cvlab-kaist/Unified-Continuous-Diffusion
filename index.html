@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Unified Continuous Diffusion for Multimodal Modeling</title>
+  <meta name="description" content="Unified Continuous Diffusion models both text and images with continuous diffusion in one multimodal model, compared with autoregressive and masked discrete diffusion language modeling under identical pretraining.">
+  <link rel="canonical" href="https://cvlab-kaist.github.io/Unified-Continuous-Diffusion/">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Unified Continuous Diffusion for Multimodal Modeling">
+  <meta property="og:description" content="What happens if we model both text and images with continuous diffusion? A controlled comparison with autoregressive and masked discrete diffusion language modeling.">
+  <meta property="og:url" content="https://cvlab-kaist.github.io/Unified-Continuous-Diffusion/">
+  <meta property="og:image" content="https://cvlab-kaist.github.io/Unified-Continuous-Diffusion/static/images/og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#ffffff">
+
+  <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
+  <script>document.documentElement.className += " js";</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400..700&amp;family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..700&amp;display=swap">
+  <link rel="stylesheet" href="static/css/style.css?v=34">
+  <script src="static/js/main.js?v=34" defer></script>
+</head>
+<body>
+
+<!-- Hatched "noisy latent" fills, as in the paper's figures. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <pattern id="hatch-t" patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(45)">
+      <rect width="4" height="4" fill="#fff"/><rect width="1.8" height="4" fill="#8FC4CE"/>
+    </pattern>
+    <pattern id="hatch-i" patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(45)">
+      <rect width="4" height="4" fill="#fff"/><rect width="1.8" height="4" fill="#D9BD8A"/>
+    </pattern>
+  </defs>
+</svg>
+
+<nav class="topbar" aria-label="Sections">
+  <div class="topbar-inner">
+    <a class="topbar-title" href="#top" aria-label="Unified Continuous Diffusion, back to top">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="4" y="4" width="36" height="36" rx="8" fill="#D9BD8A"/><rect x="24" y="24" width="36" height="36" rx="8" fill="#197A8A"/></svg>
+      <span>Unified Continuous Diffusion</span>
+    </a>
+    <ul class="topbar-links">
+      <li><a href="#summary">Summary</a></li>
+      <li><a href="#method">Method</a></li>
+      <li><a href="#training">Training</a></li>
+      <li><a href="#joint">Optimization</a></li>
+      <li><a href="#captions">Captions</a></li>
+      <li><a href="#strengths">Trade-offs</a></li>
+      <li><a href="#latents">Latents</a></li>
+      <li><a href="#inference">Inference</a></li>
+      <li><a href="#citation">BibTeX</a></li>
+    </ul>
+  </div>
+</nav>
+
+<!-- ============================== Hero ============================== -->
+<header class="hero" id="top">
+  <div class="wrap">
+    <h1 class="title">
+      <span class="title-main">Unified <span class="accent">Continuous Diffusion</span></span>
+      <span class="title-sub">for Multimodal Modeling</span>
+    </h1>
+
+    <ul class="authors">
+      <li><a href="https://jihopark00.github.io/">Jiho Park</a><sup>1,5*</sup></li>
+      <li>Sanghyun Lee<sup>1*</sup></li>
+      <li><a href="https://junwankimm.github.io/">Junwan Kim</a><sup>2</sup></li>
+      <li><a href="https://jeonseonghu.github.io/">Seonghu Jeon</a><sup>1</sup></li>
+      <li>Seungyeon Back<sup>3,5</sup></li>
+      <li><a href="https://whwjdqls.github.io/">Jungbin Cho</a><sup>4</sup></li>
+      <li class="authors-break" aria-hidden="true"></li>
+      <li><a href="https://www.cs.cmu.edu/~deva/">Deva Ramanan</a><sup>5&dagger;</sup></li>
+      <li><a href="https://cvlab.kaist.ac.kr/">Seungryong Kim</a><sup>1&dagger;</sup></li>
+    </ul>
+    <p class="affils">
+      <span><sup>1</sup>KAIST</span>
+      <span><sup>2</sup>New York University</span>
+      <span><sup>3</sup>Hanyang University</span>
+      <span><sup>4</sup>University of Pennsylvania</span><br>
+      <span><sup>5</sup>Carnegie Mellon University</span>
+    </p>
+    <p class="notes"><sup>*</sup>Equal contribution &nbsp;&middot;&nbsp; <sup>&dagger;</sup>Equal advising</p>
+
+    <nav class="links" aria-label="Paper links">
+      <a class="btn btn--primary" href="https://arxiv.org/abs/2612.06732">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>
+        Paper
+      </a>
+      <a class="btn" href="#citation">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H8a2 2 0 0 0-2 2v4a2 2 0 0 1-2 2 2 2 0 0 1 2 2v4a2 2 0 0 0 2 2h1M15 4h1a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2 2 2 0 0 0-2 2v4a2 2 0 0 1-2 2h-1"/></svg>
+        BibTeX
+      </a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+  <!-- ============================== Summary ============================== -->
+  <section class="summary" id="summary" aria-labelledby="summary-title">
+    <div class="wrap">
+      <div class="card sum-card">
+        <div class="sum-intro">
+          <p class="kicker">Summary</p>
+          <h2 id="summary-title">What happens if we model both text and images with continuous diffusion?</h2>
+          <p class="sum-lead">Most unified multimodal models generate text autoregressively and images with continuous diffusion. We study Unified Continuous Diffusion, which generates both text and images with continuous diffusion in a single model. To understand what this unified modeling changes, we <strong>vary only the language modeling</strong>, <strong>fixing the vision modeling to continuous diffusion</strong>. We compare autoregressive (AR), masked discrete diffusion (DD) and continuous diffusion (ours) language modeling, training all three 1.3B models from scratch on the same data and 30B-token budget.</p>
+        </div>
+        <figure class="paradigms" aria-label="Language modeling paradigms">
+      <div class="pd-grid">
+        <div class="pd pd--ar">
+          <p class="pd-name"><i class="sw sw--ar"></i>Autoregressive <span class="pd-abbr">AR</span></p>
+          <svg class="pd-svg" viewBox="0 0 340 226" role="img" aria-label="Autoregressive: from the prefix A, gray, cup, the transformer predicts the next tokens gray, cup, EOS, while image latents are denoised."><rect x="6" y="98" width="328" height="36" rx="10" class="pd-bar"/><text x="170" y="121.5" class="pd-bar-label">Multimodal Transformer</text><rect x="12" y="176" width="44" height="40" rx="6" fill="#fff" stroke="#916159" stroke-width="1.6"/><text x="34" y="200.5" class="pd-tok" fill="#5c3b35" font-size="13">A</text><rect x="62" y="176" width="44" height="40" rx="6" fill="#fff" stroke="#916159" stroke-width="1.6"/><text x="84" y="200.5" class="pd-tok" fill="#5c3b35" font-size="13">gray</text><rect x="112" y="176" width="44" height="40" rx="6" fill="#fff" stroke="#916159" stroke-width="1.6"/><text x="134" y="200.5" class="pd-tok" fill="#5c3b35" font-size="13">cup</text><rect x="62" y="14" width="44" height="40" rx="6" fill="#fff" stroke="#916159" stroke-width="1.6"/><text x="84" y="38.5" class="pd-tok" fill="#5c3b35" font-size="13">gray</text><rect x="112" y="14" width="44" height="40" rx="6" fill="#fff" stroke="#916159" stroke-width="1.6"/><text x="134" y="38.5" class="pd-tok" fill="#5c3b35" font-size="13">cup</text><rect x="162" y="14" width="44" height="40" rx="6" fill="#fff" stroke="#916159" stroke-width="1.6"/><text x="184" y="38.5" class="pd-tok" fill="#5c3b35" font-size="13">EOS</text><path d="M34 174C34 156 46 149 50 137M68 95C72 83 84 79 84 63" stroke="#916159" class="pd-arrow"/><path d="M79.5 64L84 56L88.5 64Z" fill="#916159"/><path d="M84 174C84 156 96 149 100 137M118 95C122 83 134 79 134 63" stroke="#916159" class="pd-arrow"/><path d="M129.5 64L134 56L138.5 64Z" fill="#916159"/><path d="M134 174C134 156 146 149 150 137M168 95C172 83 184 79 184 63" stroke="#916159" class="pd-arrow"/><path d="M179.5 64L184 56L188.5 64Z" fill="#916159"/><rect x="236" y="176" width="44" height="40" rx="6" fill="url(#hatch-i)" stroke="#b8955a" stroke-width="1.6"/><rect x="236" y="14" width="44" height="40" rx="6" fill="#d9bd8a" stroke="#b8955a" stroke-width="1.6"/><path d="M258 174V137M258 95V63" stroke="#a8894f" class="pd-arrow"/><path d="M253.5 64L258 56L262.5 64Z" fill="#a8894f"/><rect x="286" y="176" width="44" height="40" rx="6" fill="url(#hatch-i)" stroke="#b8955a" stroke-width="1.6"/><rect x="286" y="14" width="44" height="40" rx="6" fill="#d9bd8a" stroke="#b8955a" stroke-width="1.6"/><path d="M308 174V137M308 95V63" stroke="#a8894f" class="pd-arrow"/><path d="M303.5 64L308 56L312.5 64Z" fill="#a8894f"/></svg>
+          <p class="pd-how"><b>Next-token prediction</b>, left to right until EOS.</p>
+        </div>
+        <div class="pd pd--dd">
+          <p class="pd-name"><i class="sw sw--dd"></i>Masked discrete diffusion <span class="pd-abbr">DD</span></p>
+          <svg class="pd-svg" viewBox="0 0 340 226" role="img" aria-label="Masked discrete diffusion: from the partly masked sequence [M], gray, [M], the transformer predicts A and cup at the masked positions, while image latents are denoised."><rect x="6" y="98" width="328" height="36" rx="10" class="pd-bar"/><text x="170" y="121.5" class="pd-bar-label">Multimodal Transformer</text><rect x="37" y="176" width="44" height="40" rx="6" fill="#e9ecf0" stroke="#8f98a3" stroke-width="1.6"/><text x="59" y="200.5" class="pd-tok" fill="#6b7480" font-size="12">[M]</text><rect x="87" y="176" width="44" height="40" rx="6" fill="#fff" stroke="#8f98a3" stroke-width="1.6"/><text x="109" y="200.5" class="pd-tok" fill="#3d4652" font-size="13">gray</text><rect x="137" y="176" width="44" height="40" rx="6" fill="#e9ecf0" stroke="#8f98a3" stroke-width="1.6"/><text x="159" y="200.5" class="pd-tok" fill="#6b7480" font-size="12">[M]</text><rect x="37" y="14" width="44" height="40" rx="6" fill="#fff" stroke="#8f98a3" stroke-width="1.6"/><text x="59" y="38.5" class="pd-tok" fill="#3d4652" font-size="13">A</text><path d="M59 174V137M59 95V63" stroke="#8f98a3" class="pd-arrow"/><path d="M54.5 64L59 56L63.5 64Z" fill="#8f98a3"/><rect x="137" y="14" width="44" height="40" rx="6" fill="#fff" stroke="#8f98a3" stroke-width="1.6"/><text x="159" y="38.5" class="pd-tok" fill="#3d4652" font-size="13">cup</text><path d="M159 174V137M159 95V63" stroke="#8f98a3" class="pd-arrow"/><path d="M154.5 64L159 56L163.5 64Z" fill="#8f98a3"/><rect x="87" y="14" width="44" height="40" rx="6" class="pd-kept"/><text x="109" y="38.5" class="pd-tok pd-tok--kept" font-size="13">gray</text><rect x="236" y="176" width="44" height="40" rx="6" fill="url(#hatch-i)" stroke="#b8955a" stroke-width="1.6"/><rect x="236" y="14" width="44" height="40" rx="6" fill="#d9bd8a" stroke="#b8955a" stroke-width="1.6"/><path d="M258 174V137M258 95V63" stroke="#a8894f" class="pd-arrow"/><path d="M253.5 64L258 56L262.5 64Z" fill="#a8894f"/><rect x="286" y="176" width="44" height="40" rx="6" fill="url(#hatch-i)" stroke="#b8955a" stroke-width="1.6"/><rect x="286" y="14" width="44" height="40" rx="6" fill="#d9bd8a" stroke="#b8955a" stroke-width="1.6"/><path d="M308 174V137M308 95V63" stroke="#a8894f" class="pd-arrow"/><path d="M303.5 64L308 56L312.5 64Z" fill="#a8894f"/></svg>
+          <p class="pd-how"><b>Masked token prediction</b> (MDLM), a few tokens per step.</p>
+        </div>
+        <div class="pd pd--cd">
+          <p class="pd-name"><i class="sw sw--cd"></i>Continuous diffusion <span class="ours">ours</span></p>
+          <svg class="pd-svg" viewBox="0 0 340 226" role="img" aria-label="Continuous diffusion: the transformer denoises noisy text latents and noisy image latents into clean latents at every position together."><rect x="6" y="98" width="328" height="36" rx="10" class="pd-bar"/><text x="170" y="121.5" class="pd-bar-label">Multimodal Transformer</text><rect x="37" y="176" width="44" height="40" rx="6" fill="url(#hatch-t)" stroke="#2b8796" stroke-width="1.6"/><rect x="37" y="14" width="44" height="40" rx="6" fill="#8fc4ce" stroke="#2b8796" stroke-width="1.6"/><path d="M59 174V137M59 95V63" stroke="#2b8796" class="pd-arrow"/><path d="M54.5 64L59 56L63.5 64Z" fill="#2b8796"/><rect x="87" y="176" width="44" height="40" rx="6" fill="url(#hatch-t)" stroke="#2b8796" stroke-width="1.6"/><rect x="87" y="14" width="44" height="40" rx="6" fill="#8fc4ce" stroke="#2b8796" stroke-width="1.6"/><path d="M109 174V137M109 95V63" stroke="#2b8796" class="pd-arrow"/><path d="M104.5 64L109 56L113.5 64Z" fill="#2b8796"/><rect x="137" y="176" width="44" height="40" rx="6" fill="url(#hatch-t)" stroke="#2b8796" stroke-width="1.6"/><rect x="137" y="14" width="44" height="40" rx="6" fill="#8fc4ce" stroke="#2b8796" stroke-width="1.6"/><path d="M159 174V137M159 95V63" stroke="#2b8796" class="pd-arrow"/><path d="M154.5 64L159 56L163.5 64Z" fill="#2b8796"/><rect x="236" y="176" width="44" height="40" rx="6" fill="url(#hatch-i)" stroke="#b8955a" stroke-width="1.6"/><rect x="236" y="14" width="44" height="40" rx="6" fill="#d9bd8a" stroke="#b8955a" stroke-width="1.6"/><path d="M258 174V137M258 95V63" stroke="#a8894f" class="pd-arrow"/><path d="M253.5 64L258 56L262.5 64Z" fill="#a8894f"/><rect x="286" y="176" width="44" height="40" rx="6" fill="url(#hatch-i)" stroke="#b8955a" stroke-width="1.6"/><rect x="286" y="14" width="44" height="40" rx="6" fill="#d9bd8a" stroke="#b8955a" stroke-width="1.6"/><path d="M308 174V137M308 95V63" stroke="#a8894f" class="pd-arrow"/><path d="M303.5 64L308 56L312.5 64Z" fill="#a8894f"/></svg>
+          <p class="pd-how"><b>Continuous denoising</b> of all text latents at once, like images.</p>
+        </div>
+      </div>
+      <ul class="pd-key" aria-label="Legend">
+        <li><svg viewBox="0 0 22 20" aria-hidden="true"><rect x="1" y="1" width="20" height="18" rx="4" fill="#fff" stroke="#8f98a3" stroke-width="1.3"/><text x="11" y="14.2" class="pd-tok" fill="#3d4652" font-size="11">A</text></svg>Text token</li>
+        <li><svg viewBox="0 0 22 20" aria-hidden="true"><rect x="1" y="1" width="20" height="18" rx="4" fill="#e9ecf0" stroke="#8f98a3" stroke-width="1.3"/><text x="11" y="14.2" class="pd-tok" fill="#6b7480" font-size="10">M</text></svg>Mask token</li>
+        <li><svg viewBox="0 0 46 20" aria-hidden="true"><rect x="1" y="1" width="20" height="18" rx="4" fill="url(#hatch-t)" stroke="#2b8796" stroke-width="1.3"/><rect x="25" y="1" width="20" height="18" rx="4" fill="url(#hatch-i)" stroke="#b8955a" stroke-width="1.3"/></svg>Noisy latent <span>text / image</span></li>
+        <li><svg viewBox="0 0 46 20" aria-hidden="true"><rect x="1" y="1" width="20" height="18" rx="4" fill="#8fc4ce" stroke="#2b8796" stroke-width="1.3"/><rect x="25" y="1" width="20" height="18" rx="4" fill="#d9bd8a" stroke="#b8955a" stroke-width="1.3"/></svg>Clean latent <span>text / image</span></li>
+      </ul>
+    </figure>
+        <figure class="overall" data-reveal>
+          <figcaption class="ov-head">
+            <span class="ov-title">Results at 30B training tokens</span>
+            <span class="ov-note"><i class="ov-chip"></i>best of the three &middot; shade: relative to the best</span>
+          </figcaption>
+          <div class="ov-host" id="overall">
+            <noscript><p class="ov-fallback">See the full results table under <a href="#strengths">Trade-offs</a>.</p></noscript>
+          </div>
+        </figure>
+        <ol class="findings">
+        <li class="finding" data-reveal>
+          <div class="f-body">
+            <p class="f-tag">Joint optimization</p>
+            <h3>Unifying the generative modeling eases joint optimization</h3>
+            <p class="f-text">Compared with both baselines, the text and image gradients are more aligned, and text-to-image generation is stronger.</p>
+            <a class="f-link" href="#joint">Gradients and samples</a>
+          </div>
+          <div class="f-charts">
+            <div class="f-chart"><p class="f-metric">Gradient alignment<span>cos. sim. &uarr;</span></p><ul class="vbars"><li class="is-cd is-best" style="--v:1"><span class="vb-val">0.074</span><span class="vb-bar"></span><span class="vb-name">Ours</span></li><li class="is-ar" style="--v:0.149"><span class="vb-val">0.011</span><span class="vb-bar"></span><span class="vb-name">AR</span></li><li class="is-dd" style="--v:0.014"><span class="vb-val">0.001</span><span class="vb-bar"></span><span class="vb-name">DD</span></li></ul></div><div class="f-chart"><p class="f-metric">Text-to-image<span>DPG-Bench &uarr;</span></p><ul class="vbars"><li class="is-cd is-best" style="--v:1"><span class="vb-val">74.0</span><span class="vb-bar"></span><span class="vb-name">Ours</span></li><li class="is-ar" style="--v:0.881"><span class="vb-val">65.2</span><span class="vb-bar"></span><span class="vb-name">AR</span></li><li class="is-dd" style="--v:0.8"><span class="vb-val">59.2</span><span class="vb-bar"></span><span class="vb-name">DD</span></li></ul></div>
+          </div>
+        </li>
+        <li class="finding" data-reveal>
+          <div class="f-body">
+            <p class="f-tag">Image captioning &amp; VQA</p>
+            <h3>Length-aware, repetition-free</h3>
+            <p class="f-text">Ours generates to a given length, so the same question can be answered in 2, 6 or 24 tokens. As captions get longer, they keep gaining detail, while autoregressive captions plateau and repeat themselves (scores for 256-token captions).</p>
+            <a class="f-link" href="#captions">Caption length sweep</a>
+          </div>
+          <div class="f-charts">
+            <div class="f-chart"><p class="f-metric">Repeated 4-grams<span>% &darr;</span></p><ul class="vbars"><li class="is-cd is-best" style="--v:0.0055"><span class="vb-val">0.4%</span><span class="vb-bar"></span><span class="vb-name">Ours</span></li><li class="is-ar" style="--v:0.606"><span class="vb-val">47.0%</span><span class="vb-bar"></span><span class="vb-name">AR</span></li><li class="is-dd" style="--v:1"><span class="vb-val">77.6%</span><span class="vb-bar"></span><span class="vb-name">DD</span></li></ul></div><div class="f-chart"><p class="f-metric">Detail<span>CAPTURE &uarr;</span></p><ul class="vbars"><li class="is-cd is-best" style="--v:1"><span class="vb-val">55.7</span><span class="vb-bar"></span><span class="vb-name">Ours</span></li><li class="is-ar" style="--v:0.975"><span class="vb-val">54.3</span><span class="vb-bar"></span><span class="vb-name">AR</span></li><li class="is-dd" style="--v:0.795"><span class="vb-val">44.3</span><span class="vb-bar"></span><span class="vb-name">DD</span></li></ul></div>
+          </div>
+          <div class="f-qual">
+            <img class="fq-img" src="static/images/lc-football.webp" width="483" height="319" loading="lazy" decoding="async"
+                 alt="A coach standing among football players in red and white uniforms who sit on a grass field.">
+            <div class="fq-body">
+              <p class="fq-head"><span class="fq-kicker">Length control &middot; VQA</span><span class="fq-q">&ldquo;What is the overall setting of the image?&rdquo;</span></p>
+              <ul class="fq-answers">
+                <li style="--n:2"><span class="fq-len">2 tokens</span><span class="fq-toks" aria-hidden="true"></span><span class="fq-a">Football field</span></li>
+                <li style="--n:6"><span class="fq-len">6 tokens</span><span class="fq-toks" aria-hidden="true"></span><span class="fq-a">Set on a football field</span></li>
+                <li style="--n:24"><span class="fq-len">24 tokens</span><span class="fq-toks" aria-hidden="true"></span><span class="fq-a">The image captures a football training scene with a group of players sitting and talking around a football field</span></li>
+                <li class="fq-ar"><span class="fq-len">AR</span><span class="fq-note">stops on its own</span><span class="fq-a">Football field <span class="fq-eos">EOS</span></span></li>
+              </ul>
+            </div>
+          </div>
+        </li>
+        <li class="finding" data-reveal>
+          <div class="f-body">
+            <p class="f-tag">Trade-offs</p>
+            <h3>Continuous diffusion and autoregression excel at different tasks</h3>
+            <p class="f-text">Autoregression is stronger on language generation, short captions and OCR, tasks that need precise text output. Trained with teacher forcing, it may learn language priors more efficiently under the same training budget. Continuous diffusion is stronger on vision-centric VQA and long captions.</p>
+            <a class="f-link" href="#strengths">All nine metrics</a>
+          </div>
+          <div class="f-charts">
+            <div class="f-chart"><p class="f-metric">OCR &amp; chart VQA<span>&uarr;</span></p><ul class="vbars"><li class="is-cd" style="--v:0.545"><span class="vb-val">14.9</span><span class="vb-bar"></span><span class="vb-name">Ours</span></li><li class="is-ar is-best" style="--v:1"><span class="vb-val">27.3</span><span class="vb-bar"></span><span class="vb-name">AR</span></li><li class="is-dd" style="--v:0.476"><span class="vb-val">13.0</span><span class="vb-bar"></span><span class="vb-name">DD</span></li></ul></div><div class="f-chart"><p class="f-metric">Vision-centric VQA<span>&uarr;</span></p><ul class="vbars"><li class="is-cd is-best" style="--v:1"><span class="vb-val">34.1</span><span class="vb-bar"></span><span class="vb-name">Ours</span></li><li class="is-ar" style="--v:0.612"><span class="vb-val">20.8</span><span class="vb-bar"></span><span class="vb-name">AR</span></li><li class="is-dd" style="--v:0.862"><span class="vb-val">29.3</span><span class="vb-bar"></span><span class="vb-name">DD</span></li></ul></div>
+          </div>
+        </li>
+        <li class="finding" data-reveal>
+          <div class="f-body">
+            <p class="f-tag">Language latents</p>
+            <h3>Ablation on language latent spaces</h3>
+            <p class="f-text">With T5&rsquo;s vocabulary embeddings instead of its encoder features, the model performs comparably on most tasks. With a vision-aligned SigLIP2 latent, it captions well despite weak language generation.</p>
+            <a class="f-link" href="#latents">Latent comparison</a>
+          </div>
+          <div class="f-charts">
+            <div class="f-chart"><p class="f-metric">Long captions<span>CAPTURE &uarr;</span></p><ul class="vbars vbars--wrap"><li class="is-cd" style="--v:0.966"><span class="vb-val">53.2</span><span class="vb-bar"></span><span class="vb-name">T5 enc.</span></li><li class="is-vocab is-best" style="--v:1"><span class="vb-val">55.1</span><span class="vb-bar"></span><span class="vb-name">T5 vocab</span></li><li class="is-siglip" style="--v:0.993"><span class="vb-val">54.7</span><span class="vb-bar"></span><span class="vb-name">SigLIP2</span></li></ul></div><div class="f-chart"><p class="f-metric">Language<span>perplexity &darr;</span></p><ul class="vbars vbars--wrap"><li class="is-cd is-best" style="--v:0.388"><span class="vb-val">21.6</span><span class="vb-bar"></span><span class="vb-name">T5 enc.</span></li><li class="is-vocab" style="--v:0.458"><span class="vb-val">25.5</span><span class="vb-bar"></span><span class="vb-name">T5 vocab</span></li><li class="is-siglip" style="--v:1"><span class="vb-val">55.7</span><span class="vb-bar"></span><span class="vb-name">SigLIP2</span></li></ul></div>
+          </div>
+        </li>
+
+        <li class="finding" data-reveal>
+          <div class="f-body">
+            <p class="f-tag">Inference-time</p>
+            <h3>Inference-time refinement and control</h3>
+            <p class="f-text">Denoising refines the whole answer at once. Attention to the image narrows onto the regions the question asks about, more denoising steps keep lowering perplexity, and moderate guidance (scale 3&ndash;5) works best.</p>
+            <a class="f-link" href="#inference">Length, attention, steps and guidance</a>
+          </div>
+          <div class="f-charts">
+            <div class="f-chart"><p class="f-metric">Denoising steps<span>Gen. PPL &darr;</span></p><svg class="ml-svg" viewBox="0 0 220 132" role="img" aria-label="Generative perplexity versus denoising steps: 161.8 at 4 steps, decreasing steadily up to 256 steps."><line x1="14" y1="106" x2="206" y2="106" class="ml-axis"/><polyline class="ml-line" points="14.0,29.2 46.0,43.5 78.0,54.7 110.0,65.4 142.0,75.8 174.0,85.5 206.0,94.8"/><circle cx="14.0" cy="29.2" r="3.4" class="ml-dot is-key"/><circle cx="46.0" cy="43.5" r="2.4" class="ml-dot"/><circle cx="78.0" cy="54.7" r="2.4" class="ml-dot"/><circle cx="110.0" cy="65.4" r="2.4" class="ml-dot"/><circle cx="142.0" cy="75.8" r="2.4" class="ml-dot"/><circle cx="174.0" cy="85.5" r="2.4" class="ml-dot"/><circle cx="206.0" cy="94.8" r="2.4" class="ml-dot"/><text x="12.0" y="20.2" class="ml-val" text-anchor="start">161.8</text><text x="14.0" y="124" class="ml-x" text-anchor="middle">4</text><text x="46.0" y="124" class="ml-x" text-anchor="middle">8</text><text x="78.0" y="124" class="ml-x" text-anchor="middle">16</text><text x="110.0" y="124" class="ml-x" text-anchor="middle">32</text><text x="142.0" y="124" class="ml-x" text-anchor="middle">64</text><text x="174.0" y="124" class="ml-x" text-anchor="middle">128</text><text x="206.0" y="124" class="ml-x" text-anchor="middle">256</text></svg></div>
+            <div class="f-chart"><p class="f-metric">Guidance scale<span>CIDEr &uarr;</span></p><svg class="ml-svg" viewBox="0 0 220 132" role="img" aria-label="Short-caption CIDEr versus guidance scale: 33.2 at 1, peaking at 63.2 at 5, 60.1 at 10."><rect x="56.7" y="18" width="42.7" height="88" rx="4" class="ml-band"/><line x1="14" y1="106" x2="206" y2="106" class="ml-axis"/><polyline class="ml-line" points="14.0,94.8 35.3,47.9 56.7,35.4 99.3,29.2 142.0,32.3 206.0,36.0"/><circle cx="14.0" cy="94.8" r="3.4" class="ml-dot is-key"/><circle cx="35.3" cy="47.9" r="2.4" class="ml-dot"/><circle cx="56.7" cy="35.4" r="2.4" class="ml-dot"/><circle cx="99.3" cy="29.2" r="3.4" class="ml-dot is-key"/><circle cx="142.0" cy="32.3" r="2.4" class="ml-dot"/><circle cx="206.0" cy="36.0" r="2.4" class="ml-dot"/><text x="21.0" y="99.3" class="ml-val" text-anchor="start">33.2</text><text x="99.3" y="20.2" class="ml-val" text-anchor="middle">63.2</text><text x="14.0" y="124" class="ml-x" text-anchor="middle">1</text><text x="35.3" y="124" class="ml-x" text-anchor="middle">2</text><text x="56.7" y="124" class="ml-x" text-anchor="middle">3</text><text x="99.3" y="124" class="ml-x" text-anchor="middle">5</text><text x="142.0" y="124" class="ml-x" text-anchor="middle">7</text><text x="206.0" y="124" class="ml-x" text-anchor="middle">10</text></svg></div>
+          </div>
+          <div class="f-attn">
+            <p class="fa-head"><span class="fq-kicker">Attention map refinement &middot; VQA</span><span class="fq-q">&ldquo;Which side of the <span class="fa-red">girl in red sweater</span> is facing the <span class="fa-blue">stop sign</span>?&rdquo;</span></p>
+            <img src="static/images/attn-strip.webp" width="960" height="342" loading="lazy" decoding="async"
+                 alt="Four attention maps over the denoising progress for the same street photo. At the start attention is scattered across the image; by the end it concentrates on the stop sign and the girl in the red sweater.">
+            <p class="fa-axis"><span>t = 0</span><span>denoising progress</span><span>t = 1</span></p>
+          </div>
+        </li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== Method ============================== -->
+  <section class="section section--tint" id="method">
+    <div class="wrap">
+      <header class="sec-head">
+        <p class="kicker">Method</p>
+        <h2>Unified Continuous Diffusion</h2>
+        <p class="sec-lead">One multimodal transformer denoises noisy target latents given clean condition latents. For language we adopt <a href="https://arxiv.org/abs/2605.10938">ELF</a> (Hu et&nbsp;al., 2026), a flow-matching language model: a frozen T5 encoder maps each token to a continuous latent, and the same network decodes the final latents back into tokens. Images are encoded with a frozen SigLIP2 encoder. Language generation, captioning/VQA and text-to-image all run as continuous denoising.</p>
+      </header>
+
+      <figure class="card fig-card fig-card--first">
+        <a class="zoom" href="static/images/method-2200.webp">
+          <img src="static/images/method-1200.webp"
+               srcset="static/images/method-1200.webp 1200w, static/images/method-2200.webp 2200w"
+               sizes="(min-width: 1120px) 1020px, calc(100vw - 80px)"
+               width="2200" height="998" loading="lazy" decoding="async"
+               alt="Three panels: language, visual understanding, and visual generation. In each, a shared multimodal transformer denoises noisy target latents over N steps, given clean condition latents from modality-specific encoders, and a decoder maps the result to text or an image.">
+        </a>
+        <figcaption>Unified Continuous Diffusion on its three tasks: language, captioning/VQA and text-to-image. One transformer denoises the target latents, given clean condition latents.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ============================== Training dynamics ============================== -->
+  <section class="section" id="training">
+    <div class="wrap">
+      <header class="sec-head">
+        <p class="kicker">Results</p>
+        <h2>Training dynamics</h2>
+        <p class="sec-lead">Language, visual understanding and visual generation metrics from 5B to 30B training tokens.</p>
+      </header>
+
+      <figure class="card explorer" id="dynamics" data-reveal>
+        <div class="metric-picker" role="group" aria-label="Choose a metric">
+          <div class="picker-group picker-group--lang">
+            <span class="picker-label">Language</span>
+            <button type="button" data-metric="ppl" aria-pressed="false">Perplexity</button>
+          </div>
+          <div class="picker-group picker-group--und">
+            <span class="picker-label">Understanding</span>
+            <button type="button" data-metric="vqa" aria-pressed="false">VQA</button>
+            <button type="button" data-metric="cider" aria-pressed="false">Short caption</button>
+            <button type="button" data-metric="capture" aria-pressed="false">Long caption</button>
+            <button type="button" data-metric="rep4" aria-pressed="false">Repetition</button>
+          </div>
+          <div class="picker-group picker-group--gen">
+            <span class="picker-label">Generation</span>
+            <button type="button" data-metric="dpg" aria-pressed="true">DPG-Bench</button>
+            <button type="button" data-metric="fid" aria-pressed="false">FID</button>
+            <button type="button" data-metric="clip" aria-pressed="false">CLIPScore</button>
+            <button type="button" data-metric="loss" aria-pressed="false">Diffusion loss</button>
+          </div>
+        </div>
+        <div class="chart-head">
+          <div>
+            <p class="chart-title"><span id="chart-title">DPG-Bench</span><span class="chart-dir" id="chart-dir">&uarr; higher is better</span></p>
+            <p class="chart-desc" id="chart-desc">Text-to-image prompt following on dense, compositional prompts.</p>
+          </div>
+          <ul class="key" aria-hidden="true">
+            <li><i class="sw sw--cd"></i>Ours</li>
+            <li><i class="sw sw--ar"></i>AR</li>
+            <li><i class="sw sw--dd"></i>DD</li>
+          </ul>
+        </div>
+        <div class="chart" id="chart" role="img" aria-label="Training dynamics chart">
+          <img class="chart-fallback" src="static/images/training-dynamics-1200.webp" width="1200" height="603" loading="lazy" decoding="async"
+               alt="Nine panels of metrics over 5B to 30B training tokens for autoregressive, discrete diffusion, and continuous diffusion language modeling.">
+        </div>
+        <figcaption>Training tokens on the x-axis. Hover or tap for values &middot; <a class="zoom" href="static/images/training-dynamics-2200.webp" data-alt="Training dynamics across all nine metrics, as shown in the paper.">all nine panels as in the paper</a></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ============================== Joint optimization ============================== -->
+  <section class="section section--tint" id="joint">
+    <div class="wrap">
+      <header class="sec-head">
+        <p class="kicker">Results</p>
+        <h2>Joint optimization</h2>
+        <p class="sec-lead">Ours shows the least competition between the text and image objectives, and it also generates the best images. The three models rank in the same order by gradient similarity and by image quality.</p>
+      </header>
+
+      <div class="card grad-card" data-reveal>
+        <div class="grad-grid">
+          <div class="grad-panel">
+            <h3>Gradient alignment<span>cosine similarity &uarr;</span></h3>
+            <ul class="hbars" style="--zero:0">
+              <li class="is-cd"><span class="hb-name">Ours</span><span class="hb-track"><span class="hb-bar" style="--from:0;--len:.925"></span></span><span class="hb-val">0.074</span></li>
+              <li class="is-ar"><span class="hb-name">AR</span><span class="hb-track"><span class="hb-bar" style="--from:0;--len:.1375"></span></span><span class="hb-val">0.011</span></li>
+              <li class="is-dd"><span class="hb-name">DD</span><span class="hb-track"><span class="hb-bar" style="--from:0;--len:.0125"></span></span><span class="hb-val">0.001</span></li>
+            </ul>
+          </div>
+          <div class="grad-panel">
+            <h3>Gradient conflict<span>lower is better &darr;</span></h3>
+            <ul class="hbars" style="--zero:0">
+              <li class="is-cd"><span class="hb-name">Ours</span><span class="hb-track"><span class="hb-bar" style="--from:0;--len:.339"></span></span><span class="hb-val">0.305</span></li>
+              <li class="is-ar"><span class="hb-name">AR</span><span class="hb-track"><span class="hb-bar" style="--from:0;--len:.931"></span></span><span class="hb-val">0.838</span></li>
+              <li class="is-dd"><span class="hb-name">DD</span><span class="hb-track"><span class="hb-bar" style="--from:0;--len:.531"></span></span><span class="hb-val">0.478</span></li>
+            </ul>
+          </div>
+          <div class="grad-panel">
+            <h3>Image step helps text<span>inter-task affinity, &times;10<sup>&minus;4</sup> &uarr;</span></h3>
+            <ul class="hbars hbars--signed" style="--zero:.122">
+              <li class="is-cd"><span class="hb-name">Ours</span><span class="hb-track"><span class="hb-zero"></span><span class="hb-bar" style="--from:.122;--len:.841"></span></span><span class="hb-val">3.45</span></li>
+              <li class="is-ar"><span class="hb-name">AR</span><span class="hb-track"><span class="hb-zero"></span><span class="hb-bar" style="--from:.122;--len:.141"></span></span><span class="hb-val">0.58</span></li>
+              <li class="is-dd"><span class="hb-name">DD</span><span class="hb-track"><span class="hb-zero"></span><span class="hb-bar is-neg" style="--from:.077;--len:.045"></span></span><span class="hb-val">&minus;0.18</span></li>
+            </ul>
+          </div>
+          <div class="grad-panel">
+            <h3>Text step helps images<span>inter-task affinity, &times;10<sup>&minus;4</sup> &uarr;</span></h3>
+            <ul class="hbars hbars--signed" style="--zero:.122">
+              <li class="is-cd"><span class="hb-name">Ours</span><span class="hb-track"><span class="hb-zero"></span><span class="hb-bar" style="--from:.122;--len:.850"></span></span><span class="hb-val">3.48</span></li>
+              <li class="is-ar"><span class="hb-name">AR</span><span class="hb-track"><span class="hb-zero"></span><span class="hb-bar" style="--from:.122;--len:.120"></span></span><span class="hb-val">0.49</span></li>
+              <li class="is-dd"><span class="hb-name">DD</span><span class="hb-track"><span class="hb-zero"></span><span class="hb-bar is-neg" style="--from:.048;--len:.074"></span></span><span class="hb-val">&minus;0.30</span></li>
+            </ul>
+          </div>
+        </div>
+        <p class="card-note">Measured between the text and image objectives on the shared transformer weights, at 30B tokens.</p>
+      </div>
+
+      <figure class="card fig-card">
+        <a class="zoom" href="static/images/t2i-qual-2200.webp">
+          <img src="static/images/t2i-qual-1200.webp"
+               srcset="static/images/t2i-qual-1200.webp 1200w, static/images/t2i-qual-2200.webp 2200w"
+               sizes="(min-width: 1120px) 1020px, calc(100vw - 80px)"
+               width="2200" height="875" loading="lazy" decoding="async"
+               alt="A grid of generated images in three rows, AR, DD, and CD, for eight prompts such as a watercolor snowy owl, a sailboat at twilight, a bouquet of sunflowers, and a stone castle. The CD row follows the prompts most closely.">
+        </a>
+        <figcaption>Text-to-image samples at 30B tokens. Same prompts, initial noise and sampler; only the language modeling trained alongside differs.</figcaption>
+      </figure>
+
+      <p class="aside-note"><b>Not just T5.</b> With frozen T5 vocabulary embeddings instead of the T5 encoder, DPG-Bench stays at 73.2 (vs. 74.0).</p>
+    </div>
+  </section>
+
+  <!-- ============================== Long captions ============================== -->
+  <section class="section" id="captions">
+    <div class="wrap">
+      <header class="sec-head">
+        <p class="kicker">Results</p>
+        <h2>Long captioning</h2>
+        <p class="sec-lead">As the target length grows, continuous diffusion keeps adding visual detail, while autoregressive captions plateau and repeat.</p>
+      </header>
+
+      <figure class="card sweep" id="sweep" data-reveal>
+        <ul class="key key--center" aria-hidden="true">
+          <li><i class="sw sw--cd"></i>Ours</li>
+          <li><i class="sw sw--ar"></i>Autoregressive</li>
+          <li><i class="sw sw--dd"></i>Discrete diffusion</li>
+        </ul>
+        <div class="sweep-grid">
+          <div class="sweep-panel">
+            <p class="chart-title">Repetition<span class="chart-dir">repeated 4-grams, % &darr;</span></p>
+            <div class="chart chart--sm" id="sweep-rep" role="img"
+                 aria-label="Repeated 4-grams versus caption length. At 256 tokens: ours 0.43 percent, autoregressive 47.0 percent, discrete diffusion 77.6 percent."></div>
+          </div>
+          <div class="sweep-panel">
+            <p class="chart-title">Detail<span class="chart-dir">CAPTURE &uarr;</span></p>
+            <div class="chart chart--sm" id="sweep-capture" role="img"
+                 aria-label="CAPTURE score versus caption length. At 256 tokens: ours 55.7, autoregressive 54.3, discrete diffusion 44.3."></div>
+          </div>
+        </div>
+        <figcaption>Caption length in tokens on the x-axis. DOCCI and DetailCaps, 30B training tokens; every model writes exactly the target length (AR without EOS). <a class="zoom" href="static/images/long-caption-sweep-2200.webp" data-alt="Long-caption generation across output lengths, as shown in the paper.">Paper figure</a></figcaption>
+      </figure>
+
+      <figure class="card fig-card">
+        <a class="zoom" href="static/images/long-caption-qual-2200.webp">
+          <img src="static/images/long-caption-qual-1200.webp"
+               srcset="static/images/long-caption-qual-1200.webp 1200w, static/images/long-caption-qual-2200.webp 2200w"
+               sizes="(min-width: 1120px) 1020px, calc(100vw - 80px)"
+               width="2200" height="1258" loading="lazy" decoding="async"
+               alt="32- and 64-token captions of three DOCCI images (a bowl of oranges, a bench by a stone wall, a bicycle in a barn). Autoregressive captions repeat phrases such as 'placed on a counter' and 'on a concrete surface', highlighted; continuous diffusion captions add new details without repetition.">
+        </a>
+        <figcaption>32- and 64-token captions on DOCCI. Highlights mark repeated phrases in the autoregressive outputs.</figcaption>
+      </figure>
+
+      <p class="aside-note"><b>Not just knowing the length.</b> Discrete diffusion is also given the target length, yet repeats the most.</p>
+    </div>
+  </section>
+
+  <!-- ============================== Strengths ============================== -->
+  <section class="section section--tint" id="strengths">
+    <div class="wrap">
+      <header class="sec-head">
+        <p class="kicker">Results</p>
+        <h2>Task-dependent trade-offs</h2>
+        <p class="sec-lead">Autoregression leads on language generation, short captions and OCR, possibly because teacher forcing learns language priors more efficiently under the same training budget. Continuous diffusion leads on vision-centric VQA, long captions and image generation.</p>
+      </header>
+
+      <figure class="card radar-card">
+        <div class="radar" id="radar" data-reveal role="img"
+             aria-label="Radar chart of nine metrics at 30B tokens, each scaled to the best of the three models. Continuous diffusion is best on vision-centric VQA, long captioning, DPG-Bench and FID; autoregressive is best on perplexity, short captioning, OCR and general VQA; discrete diffusion is best on knowledge VQA."></div>
+        <div class="radar-side">
+          <div class="radar-legend" role="group" aria-label="Show or hide a model">
+            <button type="button" data-model="cd" aria-pressed="true"><i class="sw sw--cd"></i>Ours</button>
+            <button type="button" data-model="ar" aria-pressed="true"><i class="sw sw--ar"></i>Autoregressive</button>
+            <button type="button" data-model="dd" aria-pressed="true"><i class="sw sw--dd"></i>Discrete diffusion</button>
+          </div>
+          <div class="readout" id="radar-readout" aria-live="polite"></div>
+          <p class="radar-how">Each axis is scaled so the best of the three touches the outer ring. Hover or tap an axis for the raw scores.</p>
+        </div>
+      </figure>
+
+      <details class="more-table">
+        <summary>Full results at 30B tokens</summary>
+        <div class="table-box">
+          <div class="table-scroll">
+            <table class="results">
+              <thead>
+                <tr class="group">
+                  <th class="lm" rowspan="2" scope="col"><span class="lab-long">Text generation</span><span class="lab-short">Model</span></th>
+                  <th class="g-lang" scope="colgroup">Language</th>
+                  <th class="g-und" colspan="5" scope="colgroup">Visual understanding (VQA)</th>
+                  <th class="g-gen" colspan="4" scope="colgroup">Visual generation</th>
+                </tr>
+                <tr class="metrics">
+                  <th scope="col">PPL &darr;</th>
+                  <th scope="col" class="gap">Avg. &uarr;</th>
+                  <th scope="col">Gen. &uarr;</th>
+                  <th scope="col">Know. &uarr;</th>
+                  <th scope="col">OCR &uarr;</th>
+                  <th scope="col">V-Ctr &uarr;</th>
+                  <th scope="col" class="gap">DPG &uarr;</th>
+                  <th scope="col">Diff. loss &darr;</th>
+                  <th scope="col">FID &darr;</th>
+                  <th scope="col">CLIPScore &uarr;</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="r-ar">
+                  <th scope="row"><span class="lab-long">Autoregressive</span><span class="lab-short">AR</span></th>
+                  <td class="best">14.68</td><td class="gap">21.92</td><td class="second">23.58</td><td>15.92</td><td class="best">27.33</td><td>20.84</td>
+                  <td class="gap">65.16</td><td>0.7628</td><td>49.72</td><td>25.31</td>
+                </tr>
+                <tr class="r-dd">
+                  <th scope="row"><span class="lab-long">Discrete diffusion</span><span class="lab-short">DD</span></th>
+                  <td>30.63</td><td class="gap">23.67</td><td>22.97</td><td class="best">29.37</td><td>13.01</td><td>29.34</td>
+                  <td class="gap">59.19</td><td>0.7947</td><td>63.02</td><td>23.43</td>
+                </tr>
+                <tr class="r-cd">
+                  <th scope="row"><span class="lab-long">Continuous diffusion (ours)</span><span class="lab-short">Ours</span></th>
+                  <td>23.54</td><td class="gap best">24.60</td><td>23.08</td><td>26.38</td><td>14.88</td><td class="best">34.05</td>
+                  <td class="gap best">74.00</td><td class="second">0.7035</td><td class="best">23.76</td><td class="best">27.47</td>
+                </tr>
+                <tr class="r-sub">
+                  <th scope="row"><span class="lab-long">w/o T5 encoder</span><span class="lab-short">w/o T5</span></th>
+                  <td class="second">23.50</td><td class="gap second">23.99</td><td class="best">23.88</td><td class="second">26.42</td><td class="second">15.81</td><td class="second">29.83</td>
+                  <td class="gap second">73.17</td><td class="best">0.6922</td><td class="second">24.51</td><td class="second">27.08</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <table class="results">
+              <thead>
+                <tr class="group">
+                  <th class="lm" rowspan="2" scope="col"><span class="lab-long">Text generation</span><span class="lab-short">Model</span></th>
+                  <th class="g-und" colspan="4" scope="colgroup">Short caption</th>
+                  <th class="g-und" colspan="4" scope="colgroup">Long caption</th>
+                </tr>
+                <tr class="metrics">
+                  <th scope="col">CIDEr &uarr;</th>
+                  <th scope="col">METEOR &uarr;</th>
+                  <th scope="col">CLIPScore &uarr;</th>
+                  <th scope="col">rep-4 (%) &darr;</th>
+                  <th scope="col" class="gap">CIDEr &uarr;</th>
+                  <th scope="col">METEOR &uarr;</th>
+                  <th scope="col">CAPTURE &uarr;</th>
+                  <th scope="col">rep-4 (%) &darr;</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="r-ar">
+                  <th scope="row"><span class="lab-long">Autoregressive</span><span class="lab-short">AR</span></th>
+                  <td class="best">82.05</td><td class="best">25.21</td><td class="best">26.30</td><td>2.00</td>
+                  <td class="gap">4.03</td><td>10.79</td><td>50.78</td><td>10.16</td>
+                </tr>
+                <tr class="r-dd">
+                  <th scope="row"><span class="lab-long">Discrete diffusion</span><span class="lab-short">DD</span></th>
+                  <td class="second">77.30</td><td class="second">21.47</td><td>24.20</td><td class="second">0.01</td>
+                  <td class="gap">3.26</td><td>11.16</td><td>45.64</td><td>61.22</td>
+                </tr>
+                <tr class="r-cd">
+                  <th scope="row"><span class="lab-long">Continuous diffusion (ours)</span><span class="lab-short">Ours</span></th>
+                  <td>60.35</td><td>20.81</td><td>25.20</td><td class="best">0.00</td>
+                  <td class="gap second">6.10</td><td class="best">14.58</td><td class="second">55.09</td><td class="second">0.24</td>
+                </tr>
+                <tr class="r-sub">
+                  <th scope="row"><span class="lab-long">w/o T5 encoder</span><span class="lab-short">w/o T5</span></th>
+                  <td>46.89</td><td>17.17</td><td class="second">25.43</td><td>0.04</td>
+                  <td class="gap best">6.36</td><td class="second">14.06</td><td class="best">56.12</td><td class="best">0.11</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="table-note">Bold: best; underlined: second best. <i>w/o T5 encoder</i>: frozen T5 vocabulary embeddings instead of T5 encoder features. Long-caption scores average DOCCI and DetailCaps; AR uses a length instruction there.</p>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <!-- ============================== Language latents ============================== -->
+  <section class="section" id="latents">
+    <div class="wrap">
+      <header class="sec-head">
+        <p class="kicker">Analysis</p>
+        <h2>Ablation on language latent spaces</h2>
+        <p class="sec-lead">We compare four language latent spaces from existing text encoders. T5 encoder features (our default) give the best perplexity and average VQA; the vision-aligned SigLIP2 latent captions well despite weak language generation.</p>
+      </header>
+
+      <div class="card table-card" data-reveal>
+          <div class="table-scroll">
+            <table class="results results--fit">
+              <thead>
+                <tr class="group">
+                  <th class="lm" rowspan="2" scope="col">Text latent</th>
+                  <th class="g-lang" scope="colgroup">Language</th>
+                  <th class="g-und" colspan="3" scope="colgroup">VQA</th>
+                  <th class="g-und" colspan="2" scope="colgroup">Captioning</th>
+                </tr>
+                <tr class="metrics">
+                  <th scope="col">PPL &darr;</th>
+                  <th scope="col" class="gap">Avg. &uarr;</th>
+                  <th scope="col">OCR &uarr;</th>
+                  <th scope="col">V-Ctr &uarr;</th>
+                  <th scope="col" class="gap">Short CIDEr &uarr;</th>
+                  <th scope="col">Long CAPTURE &uarr;</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="r-cd">
+                  <th scope="row">T5 encoder (default)</th>
+                  <td class="best">21.63</td><td class="gap best">23.72</td><td class="second">13.43</td><td class="second">31.12</td>
+                  <td class="gap">44.32</td><td>53.16</td>
+                </tr>
+                <tr>
+                  <th scope="row">T5 vocab embedding</th>
+                  <td class="second">25.51</td><td class="gap second">22.98</td><td class="best">14.26</td><td>28.18</td>
+                  <td class="gap second">49.07</td><td class="best">55.06</td>
+                </tr>
+                <tr>
+                  <th scope="row">SigLIP2 latent</th>
+                  <td>55.73</td><td class="gap">20.45</td><td>4.27</td><td class="best">32.03</td>
+                  <td class="gap best">50.80</td><td class="second">54.69</td>
+                </tr>
+                <tr>
+                  <th scope="row">Cola VAE</th>
+                  <td>49.83</td><td class="gap">16.71</td><td>3.79</td><td>19.27</td>
+                  <td class="gap">4.46</td><td>40.31</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="table-note">All variants are trained for 15B tokens on language and image-to-text tasks only (no visual generation). Bold: best; underlined: second best. A subset of metrics; see the paper for all of them.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== Inference-time ============================== -->
+  <section class="section section--tint" id="inference">
+    <div class="wrap">
+      <header class="sec-head">
+        <p class="kicker">Analysis</p>
+        <h2>Inference-time refinement and control</h2>
+        <p class="sec-lead">Continuous diffusion refines the whole target sequence at every step, and exposes three controls at inference time: the target length, the number of denoising steps and the classifier-free guidance scale.</p>
+      </header>
+
+      <div class="inf-block">
+        <h3 class="inf-title">Length control</h3>
+        <p class="inf-lead">The target length is specified before denoising. With a longer target, the model reorganizes its answer rather than repeating content.</p>
+        <figure class="card fig-card">
+          <a class="zoom" href="static/images/length-control-2200.webp">
+            <img src="static/images/length-control-1200.webp"
+                 srcset="static/images/length-control-1200.webp 1200w, static/images/length-control-2200.webp 2200w"
+                 sizes="(min-width: 1120px) 1020px, calc(100vw - 80px)"
+                 width="2200" height="1008" loading="lazy" decoding="async"
+                 alt="Two VQA examples. For 'What is the woman in the image holding?', AR answers 'An umbrella' and stops, while continuous diffusion answers in 2, 6, and 24 tokens, from 'umbrella' to a full sentence. A second example asks about the overall setting of a football scene.">
+          </a>
+        </figure>
+      </div>
+
+      <div class="inf-block">
+        <h3 class="inf-title">Attention over denoising steps</h3>
+        <p class="inf-lead">Attention to the image shifts from broadly distributed regions to the regions relevant to the question. For spatial questions, it moves to the entities involved.</p>
+        <figure class="card fig-card">
+          <a class="zoom" href="static/images/attention-2200.webp">
+            <img src="static/images/attention-1200.webp"
+                 srcset="static/images/attention-1200.webp 1200w, static/images/attention-2200.webp 2200w"
+                 sizes="(min-width: 1120px) 1020px, calc(100vw - 80px)"
+                 width="2200" height="1085" loading="lazy" decoding="async"
+                 alt="Attention maps over denoising steps from t equals 0 to 1 for two spatial questions, such as which side of the girl in the red sweater faces the stop sign. Attention starts scattered and concentrates on the two entities in the question.">
+          </a>
+        </figure>
+      </div>
+
+      <div class="inf-block" id="inference-steps">
+        <h3 class="inf-title">Number of denoising steps</h3>
+        <p class="inf-lead">More steps substantially improve generative perplexity and captioning. VQA gains are small and saturate within a few steps.</p>
+        <div class="card inf-card">
+<div class="ic-grid4"><div class="ic"><p class="ic-title">Gen. PPL<span>DCLM &darr;</span></p><svg class="ic-svg" viewBox="0 0 260 176" role="img" aria-label="Gen. PPL versus denoising steps"><line x1="40" y1="129.0" x2="248" y2="129.0" class="ic-grid"/><text x="34" y="133.0" class="ic-tick" text-anchor="end">10</text><line x1="40" y1="105.2" x2="248" y2="105.2" class="ic-grid"/><text x="34" y="109.2" class="ic-tick" text-anchor="end">20</text><line x1="40" y1="73.7" x2="248" y2="73.7" class="ic-grid"/><text x="34" y="77.7" class="ic-tick" text-anchor="end">50</text><line x1="40" y1="49.9" x2="248" y2="49.9" class="ic-grid"/><text x="34" y="53.9" class="ic-tick" text-anchor="end">100</text><line x1="40" y1="26.0" x2="248" y2="26.0" class="ic-grid"/><text x="34" y="30.0" class="ic-tick" text-anchor="end">200</text><line x1="40" y1="105.3" x2="248" y2="105.3" class="ic-ref"/><text x="44" y="100.3" class="ic-ref-label" text-anchor="start">real text 19.9</text><polyline class="ic-line" points="92.0,33.3 118.0,53.6 144.0,69.6 170.0,84.9 196.0,99.6 222.0,113.5 248.0,126.7"/><circle cx="92.0" cy="33.3" r="3" class="ic-dot"><title>4: 161.8</title></circle><circle cx="118.0" cy="53.6" r="3" class="ic-dot"><title>8: 89.7</title></circle><circle cx="144.0" cy="69.6" r="3" class="ic-dot"><title>16: 56.3</title></circle><circle cx="170.0" cy="84.9" r="3" class="ic-dot"><title>32: 36.1</title></circle><circle cx="196.0" cy="99.6" r="3" class="ic-dot"><title>64: 23.5</title></circle><circle cx="222.0" cy="113.5" r="3" class="ic-dot"><title>128: 15.7</title></circle><circle cx="248.0" cy="126.7" r="3" class="ic-dot"><title>256: 10.7</title></circle><text x="40.0" y="162" class="ic-x" text-anchor="middle">1</text><text x="66.0" y="162" class="ic-x" text-anchor="middle">2</text><text x="92.0" y="162" class="ic-x" text-anchor="middle">4</text><text x="118.0" y="162" class="ic-x" text-anchor="middle">8</text><text x="144.0" y="162" class="ic-x" text-anchor="middle">16</text><text x="170.0" y="162" class="ic-x" text-anchor="middle">32</text><text x="196.0" y="162" class="ic-x" text-anchor="middle">64</text><text x="222.0" y="162" class="ic-x" text-anchor="middle">128</text><text x="248.0" y="162" class="ic-x" text-anchor="middle">256</text></svg></div><div class="ic"><p class="ic-title">VQA<span>avg. acc. &uarr;</span></p><svg class="ic-svg" viewBox="0 0 260 176" role="img" aria-label="VQA versus denoising steps"><line x1="40" y1="102.8" x2="248" y2="102.8" class="ic-grid"/><text x="34" y="106.8" class="ic-tick" text-anchor="end">24.4</text><line x1="40" y1="59.4" x2="248" y2="59.4" class="ic-grid"/><text x="34" y="63.4" class="ic-tick" text-anchor="end">24.6</text><polyline class="ic-line" points="40.0,126.7 66.0,55.0 92.0,33.3 118.0,46.4 144.0,42.0 170.0,59.4 196.0,55.0"/><circle cx="40.0" cy="126.7" r="3" class="ic-dot"><title>1: 24.29</title></circle><circle cx="66.0" cy="55.0" r="3" class="ic-dot"><title>2: 24.62</title></circle><circle cx="92.0" cy="33.3" r="4" class="ic-dot is-best"><title>4: 24.72</title></circle><circle cx="118.0" cy="46.4" r="3" class="ic-dot"><title>8: 24.66</title></circle><circle cx="144.0" cy="42.0" r="3" class="ic-dot"><title>16: 24.68</title></circle><circle cx="170.0" cy="59.4" r="3" class="ic-dot"><title>32: 24.60</title></circle><circle cx="196.0" cy="55.0" r="3" class="ic-dot"><title>64: 24.62</title></circle><text x="92.0" y="24.3" class="ic-best" text-anchor="middle">24.72</text><text x="40.0" y="162" class="ic-x" text-anchor="middle">1</text><text x="66.0" y="162" class="ic-x" text-anchor="middle">2</text><text x="92.0" y="162" class="ic-x" text-anchor="middle">4</text><text x="118.0" y="162" class="ic-x" text-anchor="middle">8</text><text x="144.0" y="162" class="ic-x" text-anchor="middle">16</text><text x="170.0" y="162" class="ic-x" text-anchor="middle">32</text><text x="196.0" y="162" class="ic-x" text-anchor="middle">64</text><text x="222.0" y="162" class="ic-x" text-anchor="middle">128</text><text x="248.0" y="162" class="ic-x" text-anchor="middle">256</text></svg></div><div class="ic"><p class="ic-title">Short caption<span>CIDEr &uarr;</span></p><svg class="ic-svg" viewBox="0 0 260 176" role="img" aria-label="Short caption versus denoising steps"><line x1="40" y1="135.0" x2="248" y2="135.0" class="ic-grid"/><text x="34" y="139.0" class="ic-tick" text-anchor="end">40</text><line x1="40" y1="89.7" x2="248" y2="89.7" class="ic-grid"/><text x="34" y="93.7" class="ic-tick" text-anchor="end">50</text><line x1="40" y1="44.4" x2="248" y2="44.4" class="ic-grid"/><text x="34" y="48.4" class="ic-tick" text-anchor="end">60</text><polyline class="ic-line" points="40.0,126.7 66.0,98.8 92.0,91.7 118.0,74.2 144.0,55.1 170.0,42.8 196.0,36.4 222.0,33.3"/><circle cx="40.0" cy="126.7" r="3" class="ic-dot"><title>1: 41.83</title></circle><circle cx="66.0" cy="98.8" r="3" class="ic-dot"><title>2: 47.98</title></circle><circle cx="92.0" cy="91.7" r="3" class="ic-dot"><title>4: 49.56</title></circle><circle cx="118.0" cy="74.2" r="3" class="ic-dot"><title>8: 53.41</title></circle><circle cx="144.0" cy="55.1" r="3" class="ic-dot"><title>16: 57.63</title></circle><circle cx="170.0" cy="42.8" r="3" class="ic-dot"><title>32: 60.35</title></circle><circle cx="196.0" cy="36.4" r="3" class="ic-dot"><title>64: 61.76</title></circle><circle cx="222.0" cy="33.3" r="4" class="ic-dot is-best"><title>128: 62.44</title></circle><text x="222.0" y="24.3" class="ic-best" text-anchor="end">62.44</text><text x="40.0" y="162" class="ic-x" text-anchor="middle">1</text><text x="66.0" y="162" class="ic-x" text-anchor="middle">2</text><text x="92.0" y="162" class="ic-x" text-anchor="middle">4</text><text x="118.0" y="162" class="ic-x" text-anchor="middle">8</text><text x="144.0" y="162" class="ic-x" text-anchor="middle">16</text><text x="170.0" y="162" class="ic-x" text-anchor="middle">32</text><text x="196.0" y="162" class="ic-x" text-anchor="middle">64</text><text x="222.0" y="162" class="ic-x" text-anchor="middle">128</text><text x="248.0" y="162" class="ic-x" text-anchor="middle">256</text></svg></div><div class="ic"><p class="ic-title">Long caption<span>CAPTURE &uarr;</span></p><svg class="ic-svg" viewBox="0 0 260 176" role="img" aria-label="Long caption versus denoising steps"><line x1="40" y1="110.4" x2="248" y2="110.4" class="ic-grid"/><text x="34" y="114.4" class="ic-tick" text-anchor="end">20</text><line x1="40" y1="67.5" x2="248" y2="67.5" class="ic-grid"/><text x="34" y="71.5" class="ic-tick" text-anchor="end">40</text><line x1="40" y1="24.7" x2="248" y2="24.7" class="ic-grid"/><text x="34" y="28.7" class="ic-tick" text-anchor="end">60</text><polyline class="ic-line" points="40.0,126.7 66.0,42.6 92.0,36.1 118.0,35.3 144.0,34.3 170.0,33.8 196.0,33.5 222.0,33.3"/><circle cx="40.0" cy="126.7" r="3" class="ic-dot"><title>1: 12.39</title></circle><circle cx="66.0" cy="42.6" r="3" class="ic-dot"><title>2: 51.66</title></circle><circle cx="92.0" cy="36.1" r="3" class="ic-dot"><title>4: 54.67</title></circle><circle cx="118.0" cy="35.3" r="3" class="ic-dot"><title>8: 55.07</title></circle><circle cx="144.0" cy="34.3" r="3" class="ic-dot"><title>16: 55.53</title></circle><circle cx="170.0" cy="33.8" r="3" class="ic-dot"><title>32: 55.77</title></circle><circle cx="196.0" cy="33.5" r="3" class="ic-dot"><title>64: 55.92</title></circle><circle cx="222.0" cy="33.3" r="4" class="ic-dot is-best"><title>128: 55.98</title></circle><text x="222.0" y="24.3" class="ic-best" text-anchor="end">55.98</text><text x="40.0" y="162" class="ic-x" text-anchor="middle">1</text><text x="66.0" y="162" class="ic-x" text-anchor="middle">2</text><text x="92.0" y="162" class="ic-x" text-anchor="middle">4</text><text x="118.0" y="162" class="ic-x" text-anchor="middle">8</text><text x="144.0" y="162" class="ic-x" text-anchor="middle">16</text><text x="170.0" y="162" class="ic-x" text-anchor="middle">32</text><text x="196.0" y="162" class="ic-x" text-anchor="middle">64</text><text x="222.0" y="162" class="ic-x" text-anchor="middle">128</text><text x="248.0" y="162" class="ic-x" text-anchor="middle">256</text></svg></div></div>
+<div class="table-scroll"><table class="results inf-table"><thead><tr><th scope="col" class="it-lab">Denoising steps</th><th scope="col">1</th><th scope="col">2</th><th scope="col">4</th><th scope="col">8</th><th scope="col">16</th><th scope="col">32</th><th scope="col">64</th><th scope="col">128</th><th scope="col">256</th></tr></thead><tbody><tr><th scope="row" class="it-lab">Gen. PPL <span>DCLM &darr;</span></th><td class="is-na">&ndash;</td><td class="is-na">&ndash;</td><td>161.8</td><td>89.7</td><td>56.3</td><td>36.1</td><td>23.5</td><td>15.7</td><td>10.7</td></tr><tr><th scope="row" class="it-lab">VQA <span>avg. acc. &uarr;</span></th><td>24.29</td><td>24.62</td><td class="is-best">24.72</td><td>24.66</td><td>24.68</td><td>24.60</td><td>24.62</td><td class="is-na">&ndash;</td><td class="is-na">&ndash;</td></tr><tr><th scope="row" class="it-lab">Short caption <span>CIDEr &uarr;</span></th><td>41.83</td><td>47.98</td><td>49.56</td><td>53.41</td><td>57.63</td><td>60.35</td><td>61.76</td><td class="is-best">62.44</td><td class="is-na">&ndash;</td></tr><tr><th scope="row" class="it-lab">Long caption <span>CAPTURE &uarr;</span></th><td>12.39</td><td>51.66</td><td>54.67</td><td>55.07</td><td>55.53</td><td>55.77</td><td>55.92</td><td class="is-best">55.98</td><td class="is-na">&ndash;</td></tr></tbody></table></div>
+<p class="table-note">Bold: best value in each row except Gen. PPL. Gen. PPL on DCLM, mean over 3 seeds; the dashed line is the perplexity of real text. Short caption: CIDEr on COCO; long caption: CAPTURE on DetailCaps.</p>
+</div>
+      </div>
+
+      <div class="inf-block" id="inference-cfg">
+        <h3 class="inf-title">Classifier-free guidance</h3>
+        <p class="inf-lead">Moderate guidance (scale 3&ndash;5, shaded) works best; excessive guidance degrades results.</p>
+        <div class="card inf-card">
+<div class="ic-grid4"><div class="ic"><p class="ic-title">Gen. PPL<span>DCLM &darr;</span></p><svg class="ic-svg" viewBox="0 0 260 176" role="img" aria-label="Gen. PPL versus guidance scale"><rect x="136.0" y="18" width="50.7" height="124" rx="4" class="ic-band"/><line x1="40" y1="110.5" x2="248" y2="110.5" class="ic-grid"/><text x="34" y="114.5" class="ic-tick" text-anchor="end">15</text><line x1="40" y1="65.3" x2="248" y2="65.3" class="ic-grid"/><text x="34" y="69.3" class="ic-tick" text-anchor="end">20</text><line x1="40" y1="72.7" x2="248" y2="72.7" class="ic-ref"/><text x="248" y="67.7" class="ic-ref-label" text-anchor="end">real text 19.2</text><polyline class="ic-line" points="40.0,33.3 74.7,67.6 109.3,85.7 144.0,104.3 178.7,126.7 213.3,114.6 248.0,89.3"/><circle cx="40.0" cy="33.3" r="3" class="ic-dot"><title>1: 23.54</title></circle><circle cx="74.7" cy="67.6" r="3" class="ic-dot"><title>1.5: 19.75</title></circle><circle cx="109.3" cy="85.7" r="3" class="ic-dot"><title>2: 17.74</title></circle><circle cx="144.0" cy="104.3" r="3" class="ic-dot"><title>3: 15.69</title></circle><circle cx="178.7" cy="126.7" r="4" class="ic-dot is-best"><title>5: 13.21</title></circle><circle cx="213.3" cy="114.6" r="3" class="ic-dot"><title>7: 14.55</title></circle><circle cx="248.0" cy="89.3" r="3" class="ic-dot"><title>10: 17.35</title></circle><text x="178.7" y="144.7" class="ic-best" text-anchor="middle">13.21</text><text x="40.0" y="162" class="ic-x" text-anchor="middle">1</text><text x="74.7" y="162" class="ic-x" text-anchor="middle">1.5</text><text x="109.3" y="162" class="ic-x" text-anchor="middle">2</text><text x="144.0" y="162" class="ic-x" text-anchor="middle">3</text><text x="178.7" y="162" class="ic-x" text-anchor="middle">5</text><text x="213.3" y="162" class="ic-x" text-anchor="middle">7</text><text x="248.0" y="162" class="ic-x" text-anchor="middle">10</text></svg></div><div class="ic"><p class="ic-title">VQA<span>avg. acc. &uarr;</span></p><svg class="ic-svg" viewBox="0 0 260 176" role="img" aria-label="VQA versus guidance scale"><rect x="136.0" y="18" width="50.7" height="124" rx="4" class="ic-band"/><line x1="40" y1="80.3" x2="248" y2="80.3" class="ic-grid"/><text x="34" y="84.3" class="ic-tick" text-anchor="end">24</text><polyline class="ic-line" points="40.0,126.7 109.3,44.1 144.0,46.3 178.7,33.3 213.3,33.3 248.0,57.1"/><circle cx="40.0" cy="126.7" r="3" class="ic-dot"><title>1: 23.18</title></circle><circle cx="109.3" cy="44.1" r="3" class="ic-dot"><title>2: 24.64</title></circle><circle cx="144.0" cy="46.3" r="3" class="ic-dot"><title>3: 24.60</title></circle><circle cx="178.7" cy="33.3" r="4" class="ic-dot is-best"><title>5: 24.83</title></circle><circle cx="213.3" cy="33.3" r="4" class="ic-dot is-best"><title>7: 24.83</title></circle><circle cx="248.0" cy="57.1" r="3" class="ic-dot"><title>10: 24.41</title></circle><text x="178.7" y="24.3" class="ic-best" text-anchor="middle">24.83</text><text x="40.0" y="162" class="ic-x" text-anchor="middle">1</text><text x="74.7" y="162" class="ic-x" text-anchor="middle">1.5</text><text x="109.3" y="162" class="ic-x" text-anchor="middle">2</text><text x="144.0" y="162" class="ic-x" text-anchor="middle">3</text><text x="178.7" y="162" class="ic-x" text-anchor="middle">5</text><text x="213.3" y="162" class="ic-x" text-anchor="middle">7</text><text x="248.0" y="162" class="ic-x" text-anchor="middle">10</text></svg></div><div class="ic"><p class="ic-title">Short caption<span>CIDEr &uarr;</span></p><svg class="ic-svg" viewBox="0 0 260 176" role="img" aria-label="Short caption versus guidance scale"><rect x="136.0" y="18" width="50.7" height="124" rx="4" class="ic-band"/><line x1="40" y1="105.5" x2="248" y2="105.5" class="ic-grid"/><text x="34" y="109.5" class="ic-tick" text-anchor="end">40</text><line x1="40" y1="43.2" x2="248" y2="43.2" class="ic-grid"/><text x="34" y="47.2" class="ic-tick" text-anchor="end">60</text><polyline class="ic-line" points="40.0,126.7 109.3,59.9 144.0,42.1 178.7,33.3 213.3,37.7 248.0,42.9"/><circle cx="40.0" cy="126.7" r="3" class="ic-dot"><title>1: 33.20</title></circle><circle cx="109.3" cy="59.9" r="3" class="ic-dot"><title>2: 54.62</title></circle><circle cx="144.0" cy="42.1" r="3" class="ic-dot"><title>3: 60.35</title></circle><circle cx="178.7" cy="33.3" r="4" class="ic-dot is-best"><title>5: 63.16</title></circle><circle cx="213.3" cy="37.7" r="3" class="ic-dot"><title>7: 61.77</title></circle><circle cx="248.0" cy="42.9" r="3" class="ic-dot"><title>10: 60.09</title></circle><text x="178.7" y="24.3" class="ic-best" text-anchor="middle">63.16</text><text x="40.0" y="162" class="ic-x" text-anchor="middle">1</text><text x="74.7" y="162" class="ic-x" text-anchor="middle">1.5</text><text x="109.3" y="162" class="ic-x" text-anchor="middle">2</text><text x="144.0" y="162" class="ic-x" text-anchor="middle">3</text><text x="178.7" y="162" class="ic-x" text-anchor="middle">5</text><text x="213.3" y="162" class="ic-x" text-anchor="middle">7</text><text x="248.0" y="162" class="ic-x" text-anchor="middle">10</text></svg></div><div class="ic"><p class="ic-title">Long caption<span>CAPTURE &uarr;</span></p><svg class="ic-svg" viewBox="0 0 260 176" role="img" aria-label="Long caption versus guidance scale"><rect x="136.0" y="18" width="50.7" height="124" rx="4" class="ic-band"/><line x1="40" y1="130.7" x2="248" y2="130.7" class="ic-grid"/><text x="34" y="134.7" class="ic-tick" text-anchor="end">50</text><line x1="40" y1="88.5" x2="248" y2="88.5" class="ic-grid"/><text x="34" y="92.5" class="ic-tick" text-anchor="end">52.5</text><line x1="40" y1="46.3" x2="248" y2="46.3" class="ic-grid"/><text x="34" y="50.3" class="ic-tick" text-anchor="end">55</text><polyline class="ic-line" points="40.0,72.8 109.3,40.4 144.0,33.3 178.7,47.0 213.3,45.8 248.0,126.7"/><circle cx="40.0" cy="72.8" r="3" class="ic-dot"><title>1: 53.43</title></circle><circle cx="109.3" cy="40.4" r="3" class="ic-dot"><title>2: 55.35</title></circle><circle cx="144.0" cy="33.3" r="4" class="ic-dot is-best"><title>3: 55.77</title></circle><circle cx="178.7" cy="47.0" r="3" class="ic-dot"><title>5: 54.96</title></circle><circle cx="213.3" cy="45.8" r="3" class="ic-dot"><title>7: 55.03</title></circle><circle cx="248.0" cy="126.7" r="3" class="ic-dot"><title>10: 50.24</title></circle><text x="144.0" y="24.3" class="ic-best" text-anchor="middle">55.77</text><text x="40.0" y="162" class="ic-x" text-anchor="middle">1</text><text x="74.7" y="162" class="ic-x" text-anchor="middle">1.5</text><text x="109.3" y="162" class="ic-x" text-anchor="middle">2</text><text x="144.0" y="162" class="ic-x" text-anchor="middle">3</text><text x="178.7" y="162" class="ic-x" text-anchor="middle">5</text><text x="213.3" y="162" class="ic-x" text-anchor="middle">7</text><text x="248.0" y="162" class="ic-x" text-anchor="middle">10</text></svg></div></div>
+<div class="table-scroll"><table class="results inf-table"><thead><tr><th scope="col" class="it-lab">Guidance scale</th><th scope="col">1</th><th scope="col">1.5</th><th scope="col">2</th><th scope="col">3</th><th scope="col">5</th><th scope="col">7</th><th scope="col">10</th></tr></thead><tbody><tr><th scope="row" class="it-lab">Gen. PPL <span>DCLM &darr;</span></th><td>23.54</td><td>19.75</td><td>17.74</td><td>15.69</td><td class="is-best">13.21</td><td>14.55</td><td>17.35</td></tr><tr><th scope="row" class="it-lab">VQA <span>avg. acc. &uarr;</span></th><td>23.18</td><td class="is-na">&ndash;</td><td>24.64</td><td>24.60</td><td class="is-best">24.83</td><td class="is-best">24.83</td><td>24.41</td></tr><tr><th scope="row" class="it-lab">Short caption <span>CIDEr &uarr;</span></th><td>33.20</td><td class="is-na">&ndash;</td><td>54.62</td><td>60.35</td><td class="is-best">63.16</td><td>61.77</td><td>60.09</td></tr><tr><th scope="row" class="it-lab">Long caption <span>CAPTURE &uarr;</span></th><td>53.43</td><td class="is-na">&ndash;</td><td>55.35</td><td class="is-best">55.77</td><td>54.96</td><td>55.03</td><td>50.24</td></tr></tbody></table></div>
+<p class="table-note">Bold: best value in each row. Gen. PPL on DCLM, mean over 3 seeds; the dashed line is the perplexity of real text. Short caption: CIDEr on COCO; long caption: CAPTURE on DetailCaps.</p>
+</div>
+      </div>
+
+      <div class="limits">
+        <p class="limits-title">Limitations</p>
+        <ul>
+          <li>One scale: 1.3B parameters, 30B tokens</li>
+          <li>One method per paradigm</li>
+          <li>Output length must be given in advance</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== Citation ============================== -->
+  <section class="section" id="citation">
+    <div class="wrap">
+      <header class="sec-head">
+        <p class="kicker">Citation</p>
+        <h2>BibTeX</h2>
+      </header>
+      <div class="bibtex">
+        <button type="button" class="copy-btn" data-copy="#bibtex">Copy</button>
+        <pre><code id="bibtex">@article{park@unifiedcontinuousdiffusion,
+  title   = {Unified Continuous Diffusion for Multimodal Modeling},
+  author  = {Park, Jiho and Lee, Sanghyun and Kim, Junwan and Jeon, Seonghu and
+             Back, Seungyeon and Cho, Jungbin and Ramanan, Deva and Kim, Seungryong},
+  year    = {2026}
+}</code></pre>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <p>Unified Continuous Diffusion for Multimodal Modeling, 2026</p>
+    <p><a href="#top">Back to top &uarr;</a></p>
+  </div>
+</footer>
+
+<dialog class="lightbox" id="lightbox" aria-label="Enlarged figure">
+  <img alt="">
+  <button type="button" class="lightbox-close" aria-label="Close">&times;</button>
+</dialog>
+
+</body>
+</html>
